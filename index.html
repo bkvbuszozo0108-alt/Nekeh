@@ -1704,6 +1704,7 @@ body.rec-hide img,body.rec-hide .mug,body.rec-hide .av.has-photo,body.rec-hide .
           <div class="panel"><div class="ph"><h2>Állomány</h2><span class="cnt" id="admRosterCnt"></span></div><div class="pb"><div class="tbl-wrap" id="admRoster"></div></div></div>
           <div class="panel"><div class="ph"><h2>Központi gép – saját belépés</h2><span class="cnt" id="admKzCnt"></span></div><div class="pb" id="admKzBody" style="display:flex;flex-direction:column;gap:14px"></div></div>
           <div class="panel"><div class="ph"><h2>Roblox-játék összekapcsolása</h2><span class="cnt" id="admRbxCnt"></span></div><div class="pb" id="admRbxBody" style="display:flex;flex-direction:column;gap:14px"></div></div>
+          <div class="panel"><div class="ph"><h2>Pálya-engedélyek</h2><span class="cnt" id="admEngedCnt"></span></div><div class="pb" id="admEngedelyek" style="display:flex;flex-direction:column;gap:12px"></div></div>
           <div class="panel"><div class="ph"><h2>Rendelet kihirdetése</h2><span class="cnt" id="decNext"></span></div><div class="pb" style="display:flex;flex-direction:column;gap:16px">
             <form id="decForm" style="display:flex;flex-direction:column;gap:14px">
               <div class="fld"><label for="d-title">A rendelet tárgya</label><input id="d-title" maxlength="120" placeholder="pl. a fokozott készültség elrendeléséről"></div>
@@ -2410,11 +2411,11 @@ const S = {
   B:null, mode:null, ready:false, bootError:null,
   auth:undefined, ownerUid:undefined, config:{...DEFAULT_CONFIG}, users:{}, roles:{}, myApp:undefined, apps:{}, decrees:[], presence:{},
   heads:{}, msgs:{}, voiceMembers:{},
-  loaded:{config:false, users:false, roles:false, apps:false, decrees:false, msgs:{}, dutylog:false, reports:false, orders:false, events:false, persons:false, pubWanted:false, forumCats:false, forumTopics:false}, msgErr:{},
+  loaded:{config:false, users:false, roles:false, apps:false, decrees:false, engedelyek:false, msgs:{}, dutylog:false, reports:false, orders:false, events:false, persons:false, pubWanted:false, forumCats:false, forumTopics:false}, msgErr:{},
   route:'fooldal', ch:store.get('ch','altalanos'), view:'text', vch:null, prio:1, reply:null, editing:null,
   showMembers:true, showMembersNarrow:false, reapply:false, prefUnit:null,
   duty:{}, dutylog:[], loginlog:{}, reports:[], forumCats:{}, forumTopics:[], forumPosts:{tid:null, list:[]}, forumCat:null, forumTopic:null, orders:[], events:[], records:{subj:null, list:[]}, tips:[], aktaUid:null, unitTab:store.get('unitTab', null), unitReports:{}, unitOpen:new Set(), dispatchUid:null, dispatchMeta:null, kz:{main:null, map:null, live:[], wanted:[], reports:[]}, repTab:'new', editReport:null, tipDone:null,
-  persons:[], pubWanted:[], entries:{pid:null, list:[]}, rbxlinks:{}, rbxcode:null, gameservers:[], gameMeta:null, gameSecret:null, personId:null, personDoc:null, personEdit:false, attach:null,
+  persons:[], pubWanted:[], entries:{pid:null, list:[]}, rbxlinks:{}, rbxcode:null, gameservers:[], engedelyek:[], gameMeta:null, gameSecret:null, personId:null, personDoc:null, personEdit:false, attach:null,
 };
 const SUBS = new Map();
 
@@ -2512,6 +2513,7 @@ function syncSubs(){
     if (S.ownerUid === uid) {
       W.set('gamemeta@' + uid, () => B.watchDoc('meta/game', d => { S.gameMeta = d; changed(); }, dbErr('gamemeta')));
       W.set('gamesecret@' + uid, () => B.watchDoc('secret/game', d => { S.gameSecret = d; changed(); }, dbErr('gamesecret')));
+      W.set('engedelyek@' + uid, () => B.watchCol('engedelyek', {}, l => { S.engedelyek = l; S.loaded.engedelyek = true; changed(); }, dbErr('engedelyek')));
     }
     if (S.ownerUid === uid) W.set('apps@' + uid, () => B.watchCol('applications', {}, l => { S.apps = Object.fromEntries(l.map(d => [d.id, d])); S.loaded.apps = true; changed(); }, dbErr('apps')));
     if (isMember(uid)) {
@@ -3589,7 +3591,7 @@ function renderAdmin(){
   if (!ok) return;
   const seg = $('#admAlert'); seg.replaceChildren();
   for (const k of [1,2,3,4]) { const a = ALERTS[k]; seg.append(h('button', {type:'button', class:a.tone, 'aria-pressed':String((S.config.alert || 1) === k), onclick:() => saveConfig({alert:k}, `Riasztási fokozat: ${a.roman} ${a.name}`)}, h('b', {text:a.roman + ' ' + a.name}), h('span', {text:a.desc}))); }
-  renderAdmApps(); renderAdmRoster(); renderAdmDecrees(); renderAdmRbx(); renderAdmKozpont();
+  renderAdmApps(); renderAdmRoster(); renderAdmDecrees(); renderAdmRbx(); renderAdmKozpont(); renderAdmEnged();
   if (!settingsDirty) fillSettings();
 }
 function fillSettings(){
@@ -5275,6 +5277,55 @@ function gameConfigLua(sec, reveal){
     'return {', `\tAPI_KEY = "${cfg.apiKey}",`, `\tPROJECT_ID = "${cfg.projectId}",`, `\tGAME_EMAIL = "${sec.email}",`, `\tGAME_PASSWORD = "${reveal ? sec.password : '••••••••••••••••••••••••'}",`, `\tSITE_URL = "${location.origin + location.pathname}",`, '}'].join('\n');
 }
 function luaHighlight(t){ return esc(t).replace(/^(--.*)$/gm, '<span class="c">$1</span>').replace(/(&quot;.*?&quot;)/g, '<span class="s">$1</span>').replace(/\b(return|API_KEY|PROJECT_ID|GAME_EMAIL|GAME_PASSWORD|SITE_URL)\b/g, '<span class="k">$1</span>'); }
+function renderAdmEnged(){
+  const box = $('#admEngedelyek'); if (!box) return;
+  if (box.contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  const RANK = {fuggo:0, engedelyezve:1, tiltva:2};
+  const list = (S.engedelyek || []).slice().sort((a, b) => (RANK[a.allapot] ?? 0) - (RANK[b.allapot] ?? 0) || (b.utoljara || 0) - (a.utoljara || 0));
+  const fuggo = list.filter(e => (e.allapot || 'fuggo') === 'fuggo').length;
+  $('#admEngedCnt').textContent = S.loaded.engedelyek ? (fuggo ? `${fuggo} engedélyre vár · ${list.length} összesen` : `${list.length} pálya`) : 'Betöltés…';
+  box.replaceChildren();
+  if (!list.length) { box.append(h('p', {class:'muted', text:'Még egy pálya sincs feljegyezve. Indíts el egy játékot, ahol fut a NEKEH-rendszer – itt magától megjelenik, és engedélyezheted.'})); return; }
+  const fmt = t => t ? new Date(t * 1000).toLocaleString('hu-HU') : '–';
+  const PILL = {fuggo:['függőben', 'var(--warn-bg)', 'var(--warn)'], engedelyezve:['engedélyezve', 'var(--ok-bg)', 'var(--ok)'], tiltva:['tiltva', 'var(--danger-bg)', 'var(--danger)']};
+  const BORDER = {fuggo:'var(--warn)', engedelyezve:'var(--ok)', tiltva:'var(--danger)'};
+  const pillS = (bg, fg) => `display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700;background:${bg};color:${fg}`;
+  for (const e of list) {
+    const st = e.allapot || 'fuggo';
+    const card = h('div', {style:`border:1px solid var(--rule);border-left:4px solid ${BORDER[st]};border-radius:12px;padding:12px 14px`});
+    const head = h('div', {style:'display:flex;align-items:center;gap:8px;flex-wrap:wrap'},
+      h('b', {text:e.mapNev || e.jatekNev || ('Pálya ' + e.id)}),
+      h('span', {style:pillS(PILL[st][1], PILL[st][2]), text:PILL[st][0]}));
+    if (e.sajat) head.append(h('span', {style:pillS('var(--gold-tint)', 'var(--gold-ink)'), text:'saját fiók'}));
+    card.append(head);
+    const kv = h('div', {class:'muted', style:'font-size:13px;margin-top:6px;line-height:1.7'});
+    kv.innerHTML = `Place ID: <b>${esc(e.placeId || e.id)}</b> · <a href="https://www.roblox.com/games/${esc(e.placeId || e.id)}" target="_blank" rel="noopener">megnyitás &#8599;</a><br>Tulajdonos: ${esc(e.tulajNev || '?')} (ID ${esc(e.tulajId || '?')})<br>Utoljára futott: ${fmt(e.utoljara)}`;
+    card.append(kv);
+    const row = h('div', {style:'display:flex;gap:8px;flex-wrap:wrap;margin-top:10px'});
+    const act = (allapot, label, cls) => { const b = h('button', {type:'button', class:'btn ' + cls, text:label}); b.addEventListener('click', () => setEnged(e.id, allapot, b)); return b; };
+    if (st !== 'engedelyezve') row.append(act('engedelyezve', 'Engedélyezés', 'btn-gold'));
+    if (st !== 'tiltva') row.append(act('tiltva', 'Tiltás (torzítás)', 'btn-danger'));
+    if (st !== 'fuggo') row.append(act('fuggo', 'Vissza függőre', 'btn-line'));
+    const del = h('button', {type:'button', class:'btn btn-ghost', text:'Törlés'});
+    del.addEventListener('click', () => delEnged(e.id, del));
+    row.append(del);
+    card.append(row);
+    box.append(card);
+  }
+}
+async function setEnged(id, allapot, btn){
+  const msg = {engedelyezve:'Engedélyezed ezt a pályát? Itt fog futni a NEKEH-rendszer.', tiltva:'Tiltod ezt a pályát? Ha most fut rajta a rendszer, a scriptek torzulnak és a járművek szétesnek.', fuggo:'Visszaállítod függőre?'}[allapot];
+  if (!confirm(msg || 'Biztos?')) return;
+  btn.disabled = true;
+  try { await S.B.update('engedelyek/' + id, {allapot, dontesAt:Math.floor(Date.now() / 1000)}); toast('Mentve.'); }
+  catch (e) { toast(errText(e)); btn.disabled = false; }
+}
+async function delEnged(id, btn){
+  if (!confirm('Törlöd a bejegyzést? A pálya újraindításkor újra feljegyzi magát.')) return;
+  btn.disabled = true;
+  try { await S.B.del('engedelyek/' + id); toast('Törölve.'); }
+  catch (e) { toast(errText(e)); btn.disabled = false; }
+}
 let showGamePw = false;
 function renderAdmRbx(){
   const box = $('#admRbxBody'); if (!box || focusInside(box)) return;
