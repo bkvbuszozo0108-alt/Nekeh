@@ -3904,6 +3904,7 @@ function reportItem(r, mode, open){
       h('button', {class:'btn btn-danger btn-sm', type:'button', text:'Visszaküldés javításra', onclick:() => { if (!note.value.trim()) { note.focus(); return toast('Írd meg, mit kell javítani.'); } reviewReport(r, 'returned', note.value.trim()); }}));
   }
   if (mode === 'mine' && r.status === 'returned') acts.push(h('button', {class:'btn btn-gold btn-sm', type:'button', text:'Javítás és újraküldés', onclick:() => editReport(r)}));
+  if (isLeader(me())) { const del = h('button', {class:'btn btn-danger btn-sm', type:'button', text:'Jelentés törlése'}); del.addEventListener('click', async () => { if (del.dataset.armed !== '1') { del.dataset.armed = '1'; del.textContent = 'Biztosan? Kattints újra'; setTimeout(() => { del.dataset.armed = ''; del.textContent = 'Jelentés törlése'; }, 3000); return; } try { await S.B.del('reports/' + r.id); toast('Jelentés törölve.'); } catch (e) { toast(errText(e)); } }); acts.push(del); }
   const pb = printBtn(b => b.closest('.doc')); if (pb) acts.push(pb);
   det.append(reportDoc(r, acts));
   return det;

@@ -194,7 +194,7 @@ service cloud.firestore {
         || (isGame() && request.resource.data.status == 'submitted' && request.resource.data.src == 'roblox');
       allow update: if isLeader()
         || (signedIn() && resource.data.uid == request.auth.uid && resource.data.status == 'returned' && request.resource.data.status == 'submitted');
-      allow delete: if isOwner();
+      allow delete: if isLeader();
     }
 
     // Parancsok: a vezetés adja ki, a tagok nyugtáznak
